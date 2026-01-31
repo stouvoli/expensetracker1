@@ -14,43 +14,44 @@ import { Amplify } from "aws-amplify";
 import "@aws-amplify/ui-react/styles.css";
 import { generateClient } from "aws-amplify/data";
 import outputs from "../amplify_outputs.json";
-
-/**
- * @type {import('aws-amplify/data').Client<import('../amplify/data/resource').Schema>}
- */
+// 1. Import du type Schema pour le client
+import type { Schema } from "../amplify/data/resource";
 
 Amplify.configure(outputs);
-const client = generateClient({
+
+// 2. Passage du type Schema au client pour qu'il reconnaisse "Expense"
+const client = generateClient<Schema>({
   authMode: "userPool",
 });
 
 export default function App() {
-  const [expenses, setExpenses] = useState([]);
+  // 3. Typage explicite du state pour éviter le type "never[]"
+  const [expenses, setExpenses] = useState<Schema["Expense"]["type"][]>([]);
 
   useEffect(() => {
-    client.models.Expense.observeQuery().subscribe({
+    const sub = client.models.Expense.observeQuery().subscribe({
       next: (data) => setExpenses([...data.items]),
     });
+    return () => sub.unsubscribe();
   }, []);
 
-  async function createExpense(event) {
+  // 4. Typage de l'événement du formulaire
+  async function createExpense(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.target);
+    const form = new FormData(event.currentTarget);
 
     await client.models.Expense.create({
-      name: form.get("name"),
-      amount: form.get("amount"),
+      name: form.get("name") as string,
+      // Conversion en nombre car le formulaire renvoie une string
+      amount: parseFloat(form.get("amount") as string),
     });
 
-    event.target.reset();
+    event.currentTarget.reset();
   }
 
-  async function deleteExpense({ id }) {
-    const toBeDeletedExpense = {
-      id,
-    };
-
-    await client.models.Expense.delete(toBeDeletedExpense);
+  // 5. Utilisation du type généré pour l'argument de suppression
+  async function deleteExpense({ id }: { id: string }) {
+    await client.models.Expense.delete({ id });
   }
 
   return (
@@ -84,7 +85,7 @@ export default function App() {
                 name="amount"
                 placeholder="Expense Amount"
                 label="Expense Amount"
-                type="float"
+                type="number" // "number" est plus standard pour le HTML
                 labelHidden
                 variation="quiet"
                 required
@@ -99,25 +100,26 @@ export default function App() {
           <Heading level={2}>Expenses</Heading>
           <Grid
             margin="3rem 0"
-            autoFlow="column"
+            autoFlow="row" // "row" fonctionne mieux ici pour une liste
             justifyContent="center"
             gap="2rem"
             alignContent="center"
           >
             {expenses.map((expense) => (
               <Flex
-                key={expense.id || expense.name}
+                key={expense.id}
                 direction="column"
                 justifyContent="center"
                 alignItems="center"
-                gap="2rem"
+                gap="1rem"
                 border="1px solid #ccc"
                 padding="2rem"
-                borderRadius="5%"
+                borderRadius="5px"
                 className="box"
               >
                 <View>
-                  <Heading level="3">{expense.name}</Heading>
+                  {/* FIX: level={3} (nombre) et non "3" (string) */}
+                  <Heading level={3}>{expense.name}</Heading>
                 </View>
                 <Text fontStyle="italic">${expense.amount}</Text>
 
